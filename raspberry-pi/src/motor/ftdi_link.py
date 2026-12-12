@@ -105,16 +105,17 @@ pyftdi only resolves the names after :func:`register_schneider_cable`, which
 :func:`open_ftdi_port` calls. ``/1`` is the FT232R's only UART interface.
 """
 
-LATENCY_TIMER_MS: Final[int] = 2
+LATENCY_TIMER_MS: Final[int] = 1
 """FT232R latency timer, in milliseconds.
 
 The chip holds received bytes until its 64-byte packet fills or this timer
 expires, so it is the floor on how late a short Modbus reply can reach the
 host. The factory default is 16 ms, pyftdi's serial port raises it to as much
 as 200 ms while idle, and a request/response protocol is idle between every
-exchange. 2 ms rather than the minimum 1: at 19200 baud a character takes
-0.57 ms, so either is far below the wire time of a reply, and 2 ms halves the
-empty USB polls for nothing measurable.
+exchange. The minimum, 1 ms: every drain of an empty chip lasts one period,
+and a transaction makes several around its reply. Measured on a Raspberry
+Pi 5 with the drive at 19200 8E1, 200 reads each: 30 ms a read at 2 ms,
+22 ms at 1 ms, no read lost at either.
 """
 
 READ_CHUNK: Final[int] = 16

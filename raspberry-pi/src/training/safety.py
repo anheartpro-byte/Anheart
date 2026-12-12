@@ -1870,6 +1870,21 @@ class SafetySupervisor:
         self._drain_thread_trips(observation.now)
         return self.standing
 
+    def excuse_tick_gap(self) -> None:
+        """Forget when the last tick was: the next tick measures no gap.
+
+        For the one interval this loop spends away from its ticks on purpose: a
+        start's inspection and arming exchanges with the drive. Nothing turns on
+        this runtime's command during them (a start is refused unless the drive
+        is at rest, and arms it with a zero reference), and they are bounded by
+        the drive's own budgets. Measured on a Raspberry Pi 5 with the drive at
+        19200 8E1: 0.5 s of exchanges, so a tick 0.7 s after the previous one,
+        against a FREEZE at 0.6 s: every start latched ``loop_stall``, to be
+        acknowledged before the first target. The tick after this one is
+        measured again.
+        """
+        self._last_tick_at = None
+
     def _note_tick(self, now: Monotonic) -> None:
         """Record this tick and the gap since the previous one."""
         previous = self._last_tick_at

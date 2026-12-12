@@ -1156,3 +1156,17 @@ async def test_a_fault_whose_code_was_not_read_counts_as_not_resettable() -> Non
     assert isinstance(refused, Err)
     assert refused.error == ResetForbidden(None)
     assert "inconnu" in describe_reset_refusal(refused.error)
+
+
+async def test_a_start_excuses_the_gap_its_arming_exchanges_leave(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Arming the real drive takes longer than a stall: the supervisor is told, once a start."""
+    excused: list[SafetySupervisor] = []
+
+    def note(supervisor: SafetySupervisor) -> None:
+        excused.append(supervisor)
+
+    monkeypatch.setattr(SafetySupervisor, "excuse_tick_gap", note)
+    await _manual()
+    assert len(excused) == 1

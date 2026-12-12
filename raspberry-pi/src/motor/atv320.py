@@ -508,9 +508,12 @@ class ObservedModbusClient(ModbusSerialClient):
     @override
     def recv(self, size: int | None) -> bytes:
         if self._exchange_log is None:
-            return super().recv(size)
-        recv = super().recv
-        return self._exchange_log.receive(lambda: recv(size))
+            return self._receive(size)
+        return self._exchange_log.receive(lambda: self._receive(size))
+
+    def _receive(self, size: int | None) -> bytes:
+        """pymodbus's own receive. A client whose port waits for its bytes replaces the wait."""
+        return super().recv(size)
 
 
 @final
@@ -593,6 +596,27 @@ class FtdiModbusClient(ObservedModbusClient):
         self.socket = port  # pyright: ignore[reportAttributeAccessIssue]
         self.last_frame_end = None
         return True
+
+    @override
+    def _receive(self, size: int | None) -> bytes:
+        """The ``size`` bytes pymodbus asks for, as soon as the port holds them.
+
+        pymodbus's receive first polls ``in_waiting`` until the count has stopped
+        growing, then reads. The buffered port's ``read(n)`` already returns as
+        soon as ``n`` bytes are there, or what arrived by its timeout: the poll
+        only adds its own periods. Measured on a Raspberry Pi 5 with the drive
+        (Schneider TCSMCNAM3M002P, 19200 8E1): the drive's reply is complete
+        16 ms after the request, and a read through pymodbus's poll took 34 ms.
+
+        The end-of-frame time that paces the next request stays pymodbus's: its
+        own receive of zero bytes writes it, and reads nothing.
+        """
+        port = self.socket
+        if size is None or port is None:
+            return super()._receive(size)
+        data: bytes = port.read(size)
+        super()._receive(0)
+        return data
 
     @override
     def close(self) -> None:

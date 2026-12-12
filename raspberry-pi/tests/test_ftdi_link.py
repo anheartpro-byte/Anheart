@@ -32,7 +32,7 @@ from typing import Final, final
 import pytest
 from pyftdi.ftdi import Ftdi
 from pyftdi.usbtools import UsbTools
-from pymodbus.exceptions import ModbusIOException
+from pymodbus.exceptions import ConnectionException, ModbusIOException
 from pymodbus.pdu import ModbusPDU
 
 from src.clock import ManualClock, RealClock
@@ -1085,3 +1085,16 @@ def test_the_whole_driver_opens_and_reads_status_over_the_ftdi_port() -> None:
 
     assert taken < 0.2, f"a status read took {taken:.3f} s"
     assert all(request[0] == DRIVE_ADDRESS for request in chip.requests)
+
+
+def test_a_receive_with_no_port_or_no_size_is_left_to_pymodbus() -> None:
+    """Only a sized receive on an open port skips pymodbus's wait: the rest is its own."""
+    master, _ = ftdi_master(FakeAltivar({}), timeout=Seconds(0.05))
+    assert isinstance(master, FtdiModbusClient)
+    with pytest.raises(ConnectionException):
+        master.recv(4)
+    assert master.connect()
+    try:
+        assert master.recv(None) == b""
+    finally:
+        master.close()

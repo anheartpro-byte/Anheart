@@ -46,6 +46,7 @@ from packaging.requirements import Requirement
 from src.contract import UNKNOWN_SOFTWARE_VERSION, VERSION_PATH, read_software_version
 from src.local_config import EcgSource, MotorBackend, load_local_config
 from src.local_panel import EXIT_CONFIG, EXIT_OK, EXIT_RESTART
+from src.pairing import SERIAL_PATH
 from src.result import Ok
 from src.service_state import THRESHOLD, WINDOW
 
@@ -585,7 +586,7 @@ def test_a_value_docker_would_misread_is_named_without_being_shown(machine: Mach
     assert "read as part of the value" not in machine.install().output
     machine.env_file.write_text(
         _read(ENV_TEMPLATE)
-        .replace("MOTOR_MAX_RPM=300\n", "MOTOR_MAX_RPM=300   # bench ceiling\n")
+        .replace("MOTOR_MAX_RPM=1380\n", "MOTOR_MAX_RPM=1380   # bench ceiling\n")
         .replace("# DEVICE_TOKEN=\n", f'DEVICE_TOKEN="{PAGE_TOKEN}"\n'),
         encoding="utf-8",
     )
@@ -1099,10 +1100,16 @@ def test_the_unit_stops_the_console_on_its_controlled_stop_and_never_loops_on_a_
     for step in touching:
         assert "/usr/bin/docker stop -t 60 anheart" in step
     # The one other step binds the sensor's serial node: it never talks to Docker.
-    assert [step for step in around if step not in touching] == [
+    others = [step for step in around if step not in touching]
+    assert others[:2] == [
         "-/usr/local/lib/anheart/bind-bitalino",
         "/usr/bin/python3 /usr/local/lib/anheart/prepare-drive-lock.py",
     ]
+    # The third copies the Pi's serial number for the pairing screen, and nothing else.
+    assert len(others) == 4
+    # The drive cable's chip is reset before the console opens it; never blocking.
+    assert others[2] == "-/usr/bin/usbreset 16de:0003"
+    assert others[3].endswith("/run/anheart/relay/serial-number'")
 
 
 # =========================================================================
@@ -2070,10 +2077,15 @@ def test_anh151_ex4_the_sensor_serial_node_is_bound_on_the_machine_before_the_co
     # The unit runs it after it has stopped a console left behind, and before
     # its own; a failure of this step never prevents the start.
     before = _directive("ExecStartPre")
-    assert len(before) == 3
+    assert len(before) == 5
     assert "/usr/bin/docker stop -t 60 anheart" in before[0]
     assert before[1] == "-/usr/local/lib/anheart/bind-bitalino"
     assert before[2] == "/usr/bin/python3 /usr/local/lib/anheart/prepare-drive-lock.py"
+    # The Pi's serial number, copied where the console reads it; never blocking.
+    assert before[3] == "-/usr/bin/usbreset 16de:0003"
+    assert before[4].startswith("-/bin/sh -c ")
+    assert "/proc/device-tree/serial-number /run/anheart/relay/serial-number" in before[4]
+    assert SERIAL_PATH.as_posix() == "/run/anheart/serial-number"
     assert 'readonly BIND_HELPER="$ROOT/usr/local/lib/anheart/bind-bitalino"' in _read(INSTALLER)
     # The image no longer tries: it has no right to.
     entrypoint = [line.strip() for line in _read(ENTRYPOINT).splitlines()]

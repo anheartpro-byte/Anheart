@@ -127,6 +127,7 @@ from src.web.deps import (
 # --- Keys ----------------------------------------------------------------
 KEY_MOTOR_BACKEND: Final[str] = "MOTOR_BACKEND"
 KEY_STO_SOURCE: Final[str] = "STO_SOURCE"
+KEY_BENCH_DECLARED_BY_CONFIG: Final[str] = "BENCH_DECLARED_BY_CONFIG"
 KEY_STO_DRIVE_INPUT: Final[str] = "STO_DRIVE_INPUT"
 KEY_MOTOR_PORT: Final[str] = "MOTOR_PORT"
 KEY_MOTOR_SLAVE_ID: Final[str] = "MOTOR_SLAVE_ID"
@@ -372,6 +373,8 @@ class LocalConfig:
 
     camera: CameraSource = CameraSource.NONE
     sto_source: StoSourceKind = StoSourceKind.NONE
+    bench_declared_by_config: bool = False
+    """The configuration makes the bench declaration at every start (declared bridge only)."""
     sto_drive_input: LogicInput | None = None
     leg_tip_radius: Metres | None = None
     """The rider's farthest point from the axis (``LEG_TIP_RADIUS_M``); the anti-nausea
@@ -826,6 +829,28 @@ def _sto(
     return Ok((source, input_))
 
 
+def _bench_declared(
+    env: Mapping[str, str],
+    sto: Result[tuple[StoSourceKind, LogicInput | None], tuple[ConfigProblem, ...]],
+) -> Result[bool, ConfigProblem]:
+    """``BENCH_DECLARED_BY_CONFIG``: the bench declaration made by this file, not by a click.
+
+    Decision of 12 December 2026, for the prototype's bench: whoever writes the
+    key in the machine's configuration makes the declaration of the declared
+    bridge for every start of the console, and the record names the
+    configuration as its author. Under ``STO_SOURCE=bridged_declared`` only:
+    the statement of a wired emergency stop is never made by a file.
+    """
+    declared = _flag(env, KEY_BENCH_DECLARED_BY_CONFIG)
+    if isinstance(declared, Err) or not declared.value:
+        return declared
+    if isinstance(sto, Err) or sto.value[0] is not StoSourceKind.BRIDGED_DECLARED:
+        return Err(
+            ConfigProblem(KEY_BENCH_DECLARED_BY_CONFIG, "reserve a STO_SOURCE=bridged_declared")
+        )
+    return declared
+
+
 def _presence(env: Mapping[str, str]) -> Result[CameraSource, ConfigProblem]:
     text = _text(env, KEY_PRESENCE_SOURCE, CameraSource.NONE.value).lower()
     for source in CameraSource:
@@ -1052,6 +1077,7 @@ def load_local_config(
     motion = _medical_values(status)
     battery = _min_battery(env)
     tau = coast_tau(env)
+    declared = _bench_declared(env, sto)
 
     problems = (
         tuple(
@@ -1078,6 +1104,7 @@ def load_local_config(
         + (web.error if isinstance(web, Err) else ())
         + (record.error if isinstance(record, Err) else ())
         + (sto.error if isinstance(sto, Err) else ())
+        + ((declared.error,) if isinstance(declared, Err) else ())
         + _medical_keys(env)
         + (motion.error if isinstance(motion, Err) else ())
     )
@@ -1102,6 +1129,7 @@ def load_local_config(
         or isinstance(motion, Err)
         or isinstance(battery, Err)
         or isinstance(tau, Err)
+        or isinstance(declared, Err)
     ):
         return Err(problems)
     return Ok(
@@ -1123,6 +1151,7 @@ def load_local_config(
             camera=presence.value,
             sto_source=sto.value[0],
             sto_drive_input=sto.value[1],
+            bench_declared_by_config=declared.value,
             leg_tip_radius=leg_tip.value,
             record=record.value,
             bitalino_min_battery=battery.value,

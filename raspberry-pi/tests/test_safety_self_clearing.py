@@ -217,3 +217,15 @@ def test_the_warning_goes_with_the_verdict_and_leaves_when_it_is_latched() -> No
     rig.fresh = True
     rig.tick()
     assert rig.verdict_for(RULE_HR_STALE) is None
+
+
+def test_an_excused_gap_is_not_a_stall_and_the_next_gap_is_measured_again() -> None:
+    """The exchanges of a start are excused once; a late tick after them still latches."""
+    rig = Rig(LIMITS)
+    rig.tick()
+    rig.supervisor.excuse_tick_gap()
+    assert rig.tick(Seconds(0.7)) is None
+    standing = rig.tick(Seconds(0.7))
+    assert standing is not None
+    assert standing.rule == RULE_LOOP_STALL
+    assert standing.action is SafetyAction.FREEZE

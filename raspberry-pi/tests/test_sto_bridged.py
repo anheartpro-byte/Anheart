@@ -35,6 +35,7 @@ from src.local_config import (
 )
 from src.local_panel import (
     BENCH_UNATTESTED,
+    CONFIG_DECLARANT,
     EXIT_CONFIG,
     EXIT_OK,
     DriveSide,
@@ -1165,3 +1166,56 @@ async def test_sto_open_without_a_reading_taken_since_is_still_refused_under_dri
     refused = rig.runtime.acknowledge(OPERATOR, estop_released=True)
     assert isinstance(refused, Err)
     assert isinstance(refused.error, StoNotReady)
+
+
+def test_the_configuration_may_make_the_bench_declaration_under_the_declared_bridge_only() -> None:
+    """BENCH_DECLARED_BY_CONFIG: off by default, a flag, refused with any other source."""
+    assert not config_of(BRIDGED_ENV).bench_declared_by_config
+    assert config_of({**BRIDGED_ENV, "BENCH_DECLARED_BY_CONFIG": "true"}).bench_declared_by_config
+    assert not config_of(
+        {**BRIDGED_ENV, "BENCH_DECLARED_BY_CONFIG": "false"}
+    ).bench_declared_by_config
+    for env, problem in (
+        (
+            {**BRIDGED_ENV, "BENCH_DECLARED_BY_CONFIG": "oui"},
+            ConfigProblem("BENCH_DECLARED_BY_CONFIG", "'oui' : attendu true ou false"),
+        ),
+        (
+            {**BENCH_ENV, "BENCH_DECLARED_BY_CONFIG": "true"},
+            ConfigProblem("BENCH_DECLARED_BY_CONFIG", "reserve a STO_SOURCE=bridged_declared"),
+        ),
+    ):
+        refused = load_local_config(env)
+        assert isinstance(refused, Err)
+        assert refused.error == (problem,)
+    unknown_source = load_local_config(
+        {**BRIDGED_ENV, "STO_SOURCE": "nope", "BENCH_DECLARED_BY_CONFIG": "true"}
+    )
+    assert isinstance(unknown_source, Err)
+    assert (
+        ConfigProblem("BENCH_DECLARED_BY_CONFIG", "reserve a STO_SOURCE=bridged_declared")
+        in unknown_source.error
+    )
+
+
+@pytest.mark.parametrize("declared", [True, False], ids=["by the configuration", "by a person"])
+def test_a_console_whose_configuration_declares_the_bench_starts_attested_under_its_name(
+    tmp_path: Path, declared: bool
+) -> None:
+    """The declaration is the configuration's, named as such; without the key, nobody's."""
+    clock = ManualClock()
+    config = replace(config_of(BRIDGED_ENV), bench_declared_by_config=declared)
+    simulator = SimulatedDrive(clock, SimulatedDriveConfig(reads_reset_watchdog=True))
+    panel = build_panel(
+        config,
+        clock=clock,
+        profiles_path=tmp_path / "p.json",
+        drive=DriveSide(backend=simulator, simulator=simulator, release=lambda: None),
+    )
+    attested = panel.runtime.require_estop_confirmed()
+    if declared:
+        assert isinstance(attested, Ok)
+        assert attested.value.operator == CONFIG_DECLARANT
+        assert attested.value.statement == BENCH_BRIDGED_ATTESTATION
+    else:
+        assert attested == Err(EstopUnattested(BENCH_BRIDGED_ATTESTATION))

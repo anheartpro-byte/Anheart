@@ -1470,7 +1470,7 @@ fin de ligne.
 | `MOTOR_PORT` | `/dev/ttyUSB0`, ou `ftdi://schneider:rs485/1` si le noyau ne reconnaît pas le câble Schneider. |
 | `BITALINO_MAC` | L'adresse du BITalino appairé. Le service lie `/dev/rfcomm0` à cette adresse, sur le Pi, avant chaque démarrage de la console. |
 | `ARM_RADIUS_M`, `LEG_TIP_RADIUS_M` | **À mesurer** sur la machine. Tous les g affichés en dépendent. |
-| `MOTOR_MAX_RPM` | Le plafond de banc. 300 par défaut (environ 6 tr/min au bras). |
+| `MOTOR_MAX_RPM` | Le plafond de banc. Le modèle du Pi pose 1380, la plaque du moteur (27,7 tr/min au bras), depuis le 12 décembre 2026 ; sans la clé, 300 (environ 6 tr/min au bras). |
 
 Toutes les clés sont décrites dans
 [raspberry-pi.md](raspberry-pi.md#12-la-configuration-env).

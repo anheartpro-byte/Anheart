@@ -48,7 +48,8 @@ readonly OS_CODENAME="bookworm"
 readonly OS_REFERENCE="2026-10-06"
 # chrony: the one time service of the machine (docs/pi-image.md, "L'heure").
 # socat: the relay of the unit's watchdog (docs/pi-image.md, "Le chien de garde").
-readonly PACKAGES=(docker.io bluez libusb-1.0-0 ca-certificates curl chrony socat python3)
+# usbutils: usbreset, which the unit runs on the drive cable before each start.
+readonly PACKAGES=(docker.io bluez libusb-1.0-0 ca-certificates curl chrony socat python3 usbutils)
 
 readonly ROOT="${ANHEART_ROOT:-}"
 readonly CONFIG_DIR="$ROOT/etc/anheart"
@@ -112,9 +113,12 @@ check_platform() {
     local release="$ROOT/etc/os-release" codename=""
     [ -r "$release" ] || die "$release is missing: this is not a Debian system"
     codename="$(sed -n 's/^VERSION_CODENAME=//p' "$release" | tr -d '"')"
-    [ "$codename" = "$OS_CODENAME" ] \
-        || die "written for Raspberry Pi OS (64-bit) on Debian $OS_CODENAME, found '${codename:-unknown}' (docs/pi-image.md)"
-    note "Debian $codename"
+    # trixie: the bench Pi runs it; none of the pinned versions were checked there.
+    case "$codename" in
+        "$OS_CODENAME") note "Debian $codename" ;;
+        trixie) warn "Debian trixie: this version was checked on $OS_CODENAME only (docs/pi-image.md)" ;;
+        *) die "written for Raspberry Pi OS (64-bit) on Debian $OS_CODENAME, found '${codename:-unknown}' (docs/pi-image.md)" ;;
+    esac
 
     local arch
     arch="$(dpkg --print-architecture)"
@@ -220,6 +224,11 @@ install_packages() {
     say "System packages"
     local package missing=()
     for package in "${PACKAGES[@]}"; do
+        # A Docker already installed from Docker's own repository (docker-ce)
+        # conflicts with Debian's docker.io: keep the one that is there.
+        if [ "$package" = "docker.io" ] && command -v docker >/dev/null 2>&1; then
+            continue
+        fi
         if [ "$(dpkg-query --show --showformat='${db:Status-Status}' "$package" 2>/dev/null || true)" != "installed" ]; then
             missing+=("$package")
         fi
