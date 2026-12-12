@@ -59,6 +59,9 @@ export function ConsentCard({ userId }: { userId: Id<"users"> }) {
     ? format(new Date(activeConsent.signedAt), "PPP", { locale: dateLocale })
     : null;
 
+  // The deployment asks for no consent (RIDER_GATE=off): nothing to show.
+  if (readiness?.gate === "off") return null;
+
   let status: string;
   if (readiness === undefined || currentUser === undefined) {
     status = t("training.consent.loading");

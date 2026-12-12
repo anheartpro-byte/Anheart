@@ -64,6 +64,9 @@ export function FitnessCard({ userId }: { userId: Id<"users"> }) {
   const [validating, setValidating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The deployment asks for no fitness assessment (RIDER_GATE=off): nothing to show.
+  if (readiness?.gate === "off") return null;
+
   if (readiness === undefined) {
     return (
       <Card>

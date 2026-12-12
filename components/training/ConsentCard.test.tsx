@@ -92,6 +92,11 @@ afterEach(() => {
 });
 
 describe("ConsentCard text and state", () => {
+  it("shows nothing when the deployment asks for no consent", () => {
+    const screen = show(readiness({ gate: "off", launchRefusal: null }));
+    expect(screen.text()).toBe("");
+  });
+
   it("renders each paragraph from the consent source and marks its current version provisional", () => {
     const screen = show(readiness());
 

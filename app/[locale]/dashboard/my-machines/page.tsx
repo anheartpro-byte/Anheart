@@ -21,6 +21,11 @@ export default function MyMachinesPage() {
   const t = useTranslations();
   const machines = useQuery(api.training.listLaunchableMachines, {});
   const user = useQuery(api.users.getCurrentUser);
+  // The section of the two cards goes with them when the deployment asks for neither.
+  const readiness = useQuery(
+    api.fitness.getRiderReadiness,
+    user ? { userId: user._id } : "skip",
+  );
   const [launchFor, setLaunchFor] = useState<Id<"machines"> | null>(null);
   const [benchFor, setBenchFor] = useState<Id<"machines"> | null>(null);
 
@@ -105,7 +110,7 @@ export default function MyMachinesPage() {
       {/* The console code of an operator (ANH-152): staff only, shown when they are one. */}
       {isStaff(user?.role) && <OperatorCodeCard />}
 
-      {user && (
+      {user && readiness?.gate !== "off" && (
         <section aria-labelledby="my-readiness-title" className="space-y-3">
           <h2 id="my-readiness-title" className="text-xl font-semibold">
             {t("training.myMachines.readinessTitle")}
