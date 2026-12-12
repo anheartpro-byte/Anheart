@@ -125,7 +125,7 @@ from pymodbus.pdu import ExceptionResponse, ModbusPDU
 from pymodbus.pdu.register_read_message import ReadHoldingRegistersResponse
 from pymodbus.pdu.register_write_message import WriteSingleRegisterResponse
 
-from src.clock import Clock
+from src.clock import Clock, RealClock
 from src.motor.acquisition import AcquisitionEvidence
 from src.motor.drive import (
     BadResponse,
@@ -556,7 +556,12 @@ class FtdiModbusClient(ObservedModbusClient):
     other user of pyserial in the process. This changes one client, visibly.
     """
 
-    def __init__(self, settings: SerialSettings, open_port: Callable[[], BufferedFtdiPort]) -> None:
+    def __init__(
+        self,
+        settings: SerialSettings,
+        open_port: Callable[[], BufferedFtdiPort],
+        clock: Clock | None = None,
+    ) -> None:
         super().__init__(
             port=settings.port,
             framer=FramerType.RTU,
@@ -568,6 +573,7 @@ class FtdiModbusClient(ObservedModbusClient):
             retries=settings.retries,
         )
         self._port_opener: Callable[[], BufferedFtdiPort] = open_port
+        self._wall: Clock = RealClock() if clock is None else clock
 
     @override
     def connect(self) -> bool:
@@ -608,14 +614,14 @@ class FtdiModbusClient(ObservedModbusClient):
         (Schneider TCSMCNAM3M002P, 19200 8E1): the drive's reply is complete
         16 ms after the request, and a read through pymodbus's poll took 34 ms.
 
-        The end-of-frame time that paces the next request stays pymodbus's: its
-        own receive of zero bytes writes it, and reads nothing.
+        The end-of-frame time pymodbus paces its next request on is written
+        here as its own receive writes it: the wall clock, in seconds.
         """
         port = self.socket
         if size is None or port is None:
             return super()._receive(size)
         data: bytes = port.read(size)
-        super()._receive(0)
+        self.last_frame_end = round(self._wall.unix_millis() / 1000, 6)
         return data
 
     @override
@@ -652,6 +658,7 @@ def serial_master(
                 clock=clock,
                 create=open_device,
             ),
+            clock,
         )
         if exchange_log is not None:
             client.observe_exchanges(exchange_log)

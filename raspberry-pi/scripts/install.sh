@@ -226,7 +226,8 @@ install_packages() {
     for package in "${PACKAGES[@]}"; do
         # A Docker already installed from Docker's own repository (docker-ce)
         # conflicts with Debian's docker.io: keep the one that is there.
-        if [ "$package" = "docker.io" ] && command -v docker >/dev/null 2>&1; then
+        if [ "$package" = "docker.io" ] \
+            && [ "$(dpkg-query --show --showformat='${db:Status-Status}' docker-ce 2>/dev/null || true)" = "installed" ]; then
             continue
         fi
         if [ "$(dpkg-query --show --showformat='${db:Status-Status}' "$package" 2>/dev/null || true)" != "installed" ]; then

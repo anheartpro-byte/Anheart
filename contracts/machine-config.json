@@ -48,6 +48,7 @@
     "UI_TLS_KEY": "Chemin d'un fichier du Pi.",
     "UI_TLS_NAMES": "Noms que porte le certificat du Pi.",
     "STO_SOURCE": "Câblage du retour de sûreté, déclaré sur place : jamais depuis le cloud.",
+    "BENCH_DECLARED_BY_CONFIG": "Déclaration de banc faite par la configuration du Pi, sous le pont déclaré seulement : jamais depuis le cloud.",
     "STO_DRIVE_INPUT": "Câblage du retour de sûreté, déclaré sur place : jamais depuis le cloud.",
     "BITALINO_MIN_BATTERY_PCT": "Seuil du pré-vol, réglé au banc.",
     "RECORD_ROOT": "Chemin d'un dossier du Pi.",

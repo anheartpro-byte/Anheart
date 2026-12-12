@@ -957,13 +957,25 @@ def test_anh163_the_end_to_end_test_checks_the_clock_and_the_journal_in_a_real_s
 @needs_bash
 def test_another_system_than_the_pinned_one_is_refused(machine: Machine) -> None:
     (machine.root / "etc" / "os-release").write_text(
-        "VERSION_CODENAME=trixie\nID=debian\n", encoding="utf-8"
+        "VERSION_CODENAME=bullseye\nID=debian\n", encoding="utf-8"
     )
     refused = machine.install()
     assert refused.exit_code == 1
     assert "bookworm" in refused.output
     assert not refused.called("apt-get")
     assert not refused.called("docker")
+
+
+@pytest.mark.slow
+@needs_bash
+def test_trixie_is_installed_on_with_a_warning(machine: Machine) -> None:
+    """The bench Pi runs Debian trixie: accepted, and said not to be the checked system."""
+    (machine.root / "etc" / "os-release").write_text(
+        "VERSION_CODENAME=trixie\nID=debian\n", encoding="utf-8"
+    )
+    installed = machine.install()
+    assert installed.exit_code == 0, installed.output
+    assert "Debian trixie: this version was checked on bookworm only" in installed.output
 
 
 @pytest.mark.slow
@@ -1108,8 +1120,8 @@ def test_the_unit_stops_the_console_on_its_controlled_stop_and_never_loops_on_a_
     # The third copies the Pi's serial number for the pairing screen, and nothing else.
     assert len(others) == 4
     # The drive cable's chip is reset before the console opens it; never blocking.
-    assert others[2] == "-/usr/bin/usbreset 16de:0003"
-    assert others[3].endswith("/run/anheart/relay/serial-number'")
+    assert others[2] == "/bin/sh -c '/usr/bin/usbreset 16de:0003 >/dev/null 2>&1; exit 0'"
+    assert others[3].endswith("/run/anheart/relay/serial-number 2>/dev/null; exit 0'")
 
 
 # =========================================================================
@@ -2082,8 +2094,8 @@ def test_anh151_ex4_the_sensor_serial_node_is_bound_on_the_machine_before_the_co
     assert before[1] == "-/usr/local/lib/anheart/bind-bitalino"
     assert before[2] == "/usr/bin/python3 /usr/local/lib/anheart/prepare-drive-lock.py"
     # The Pi's serial number, copied where the console reads it; never blocking.
-    assert before[3] == "-/usr/bin/usbreset 16de:0003"
-    assert before[4].startswith("-/bin/sh -c ")
+    assert before[3] == "/bin/sh -c '/usr/bin/usbreset 16de:0003 >/dev/null 2>&1; exit 0'"
+    assert before[4].endswith("; exit 0'")
     assert "/proc/device-tree/serial-number /run/anheart/relay/serial-number" in before[4]
     assert SERIAL_PATH.as_posix() == "/run/anheart/serial-number"
     assert 'readonly BIND_HELPER="$ROOT/usr/local/lib/anheart/bind-bitalino"' in _read(INSTALLER)
