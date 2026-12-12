@@ -240,7 +240,17 @@ from src.training.preflight import (
 from src.training.runtime import EndReason, RuntimeState
 from src.training.safety import EstopUnattested
 from src.training.types import MAX_BALLAST_KG, Ballast, Occupancy, TelemetrySnapshot
-from src.units import Bpm, Kilograms, Monotonic, Seconds, UnixMillis, elapsed
+from src.units import (
+    Bpm,
+    GearRatio,
+    Kilograms,
+    Monotonic,
+    MotorRpm,
+    Seconds,
+    UnixMillis,
+    elapsed,
+    motor_to_output_rpm,
+)
 
 _logger: logging.Logger = logging.getLogger(__name__)
 
@@ -985,6 +995,7 @@ class CloudSync:
 
     __slots__ = (
         "_awaiting",
+        "_bench_target_seq",
         "_catalog_fields",
         "_clicked_at",
         "_clock",
@@ -994,6 +1005,7 @@ class CloudSync:
         "_counted_at",
         "_deposit",
         "_drive_interventions",
+        "_gear_ratio",
         "_health",
         "_health_context",
         "_incidents",
@@ -1053,8 +1065,12 @@ class CloudSync:
         catalog_fields: Callable[[], Mapping[str, JsonValue]] | None = None,
         config_hash: str | None = None,
         counts_dir: Path | None = None,
+        gear_ratio: GearRatio | None = None,
     ) -> None:
-        """``record_degraded``: whether the local session record is incomplete or cannot
+        """``gear_ratio``: the machine's, by which a speed the site sets for a bench session
+        (contract 1.19, a motor speed) becomes the manual target the console's loop takes;
+        ``None``: such a request is never applied.
+        ``record_degraded``: whether the local session record is incomplete or cannot
         be written, read at every heartbeat; ``None`` when this console records nothing.
         ``records``: the session records the telemetry, the events and the end of every
         session are read back from; ``None`` on a console that records nothing, which
@@ -1135,6 +1151,9 @@ class CloudSync:
         self._last_heartbeat: Monotonic | None = None
         self._last_poll: Monotonic | None = None
         self._last_status: Monotonic | None = None
+        self._gear_ratio: GearRatio | None = gear_ratio
+        # The count of the last speed the site asked for that the console took.
+        self._bench_target_seq: int | None = None
         self._online: bool = False
 
     # --- read access -----------------------------------------------------
@@ -1397,6 +1416,7 @@ class CloudSync:
         # The first question about its stop is asked as soon as it may be,
         # whenever the last one about the session before was.
         self._last_status = None
+        self._bench_target_seq = None
         if self._deposit is not None:
             self._deposit.pause()
         self._uplink.begin(
@@ -1985,6 +2005,37 @@ class CloudSync:
         # any contract. These two fields are all that is read here.
         if document.get("stopRequested") is True or document.get("active") is False:
             self._forward_stop("arret demande depuis le tableau de bord")
+            return
+        self._take_bench_target(document)
+
+    def _take_bench_target(self, document: Document) -> None:
+        """Hand the loop the speed the site asks of a bench session it launched (contract 1.19).
+
+        Once per request: the dashboard counts them, and a count already taken is
+        left alone, so the target an operator then gives at the console stands.
+        Unlike the stop, read only from a dashboard of this console's major. It is
+        a manual target like the page's: the loop holds it to the session's
+        ceiling, the motion limits and every safety rule, and refuses it outside a
+        manual session. Refused by the surface (another command is waiting): asked
+        again at the next answer.
+        """
+        ratio = self._gear_ratio
+        target = bench_target(document)
+        if ratio is None or target is None or target.seq == self._bench_target_seq:
+            return
+        if server_refusal(document.get(SERVER_VERSION_FIELD)) is not None:
+            return
+        taken = self._surface.submit_manual_target(
+            output_rpm=motor_to_output_rpm(target.motor_rpm, ratio),
+            operator=DASHBOARD_OPERATOR,
+        )
+        if isinstance(taken, Err):
+            _logger.info("dashboard speed not taken by the console: %s", taken.error)
+            return
+        self._bench_target_seq = target.seq
+        _logger.info(
+            "dashboard speed taken: %d motor rpm (request %d)", target.motor_rpm, target.seq
+        )
 
     def _start_cancelled(self, detail: str) -> None:
         """The dashboard did not take the start of the running session. End it.
@@ -2343,6 +2394,42 @@ def _count_of(value: object) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     return None
+
+
+BENCH_TARGET_FIELD: Final[str] = "benchTarget"
+"""The status answer's field (``bench_target`` of ``contracts/machine-api.json``)."""
+
+MAX_BENCH_TARGET_MOTOR_RPM: Final[int] = 1380
+"""The highest motor speed the dashboard may ask for: the motor's nameplate."""
+
+
+@dataclass(frozen=True, slots=True)
+class BenchTarget:
+    """A speed the site asked of a bench session, and the count of that request."""
+
+    motor_rpm: MotorRpm
+    seq: int
+
+
+def bench_target(document: Mapping[str, object]) -> BenchTarget | None:
+    """The speed a status answer asks for, or ``None``: absent, or not one this console takes.
+
+    A whole motor speed from 0 to the nameplate and a positive whole count, each a
+    number and not a boolean. Anything else is no request at all.
+    """
+    asked = document.get(BENCH_TARGET_FIELD)
+    if not isinstance(asked, Mapping):
+        return None
+    fields = cast("Mapping[str, object]", asked)
+    rpm = fields.get("motorRpm")
+    seq = fields.get("seq")
+    if isinstance(rpm, bool) or not isinstance(rpm, int):
+        return None
+    if isinstance(seq, bool) or not isinstance(seq, int):
+        return None
+    if not 0 <= rpm <= MAX_BENCH_TARGET_MOTOR_RPM or seq < 1:
+        return None
+    return BenchTarget(motor_rpm=MotorRpm(rpm), seq=seq)
 
 
 def _due(last: Monotonic | None, now: Monotonic, period: Seconds) -> bool:

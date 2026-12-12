@@ -93,6 +93,11 @@ afterEach(() => {
 });
 
 describe("FitnessCard status", () => {
+  it("shows nothing when the deployment asks for no fitness assessment", () => {
+    const screen = show({ ...readiness(), gate: "off", launchRefusal: null });
+    expect(screen.text()).toBe("");
+  });
+
   it("shows the provisional version and an empty state before the first submission", () => {
     const screen = show(readiness());
 

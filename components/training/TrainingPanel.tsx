@@ -51,6 +51,7 @@ import {
   useEndReason,
   useTrainingLabel,
 } from "./TrainingBadges";
+import { BenchSpeedControl } from "./BenchSpeedControl";
 import { TelemetryCharts } from "./TelemetryCharts";
 
 /**
@@ -231,6 +232,13 @@ export function TrainingPanel({ sessionId }: { sessionId: Id<"sessions"> }) {
           <div className="bg-destructive/10 text-destructive p-3 rounded-md text-sm">
             {error}
           </div>
+        )}
+
+        {training.benchSpeed && !stopRequested && (
+          <BenchSpeedControl
+            sessionId={sessionId}
+            asked={training.benchSpeed.motorRpm}
+          />
         )}
 
         {isPending && (

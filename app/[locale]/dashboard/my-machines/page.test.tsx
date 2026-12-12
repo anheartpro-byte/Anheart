@@ -165,6 +165,30 @@ describe("my machines: what each visitor sees", () => {
     },
   );
 
+  it("drops the fitness and consent section on a deployment that asks for neither", async () => {
+    signedInAs("user");
+    answer(api.training.listLaunchableMachines, []);
+    answer(api.fitness.getRiderReadiness, {
+      serverNow: NOW,
+      questionnaireVersion: "0.1.0",
+      consentTextVersion: "0.1.0",
+      fitness: null,
+      consent: { active: null, latestSigned: null, lastWithdrawnAt: undefined },
+      launchRefusal: null,
+      canValidate: false,
+      gate: "off",
+    });
+    await renderPage(<MyMachinesPage />);
+
+    expect(
+      screen.queryByRole("heading", {
+        name: fr.training.myMachines.readinessTitle,
+      }),
+    ).toBeNull();
+    expect(wasMounted("FitnessCard")).toBe(false);
+    expect(wasMounted("ConsentCard")).toBe(false);
+  });
+
   it("asks for the machines the visitor may launch on, and shows nothing until both answers are in", async () => {
     signedInAs("user");
     answer(api.training.listLaunchableMachines, undefined);

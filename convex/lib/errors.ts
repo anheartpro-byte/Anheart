@@ -113,6 +113,14 @@ export const DASHBOARD_ERRORS = {
     "A ballast mass is a number of kg greater than 0 and at most MAX_BALLAST_KG (200).",
   notes_too_long: "The notes are longer than MAX_LAUNCH_NOTES (500) characters.",
 
+  // The speed of a bench session set from the dashboard (`training.setBenchTarget`, contract 1.19).
+  bench_target_not_running:
+    "A speed is set only on a bench session launched from the dashboard that its machine has started and not ended.",
+  invalid_bench_target:
+    "A bench target is a whole number of motor rpm from 0 to MAX_BENCH_TARGET_MOTOR_RPM (1380).",
+  machine_contract_too_old_for_target:
+    "The machine's console has not announced contract 1.19 or later: it does not read a speed set from the dashboard.",
+
   // Launches refused when their machine arms them (ANH-144): the codes of
   // `ARMING_REFUSALS` (convex/training.ts), `rider_busy` above among them.
   // Never thrown at the dashboard: each is the `endCode` of the failed

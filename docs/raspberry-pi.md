@@ -4322,7 +4322,7 @@ Le code ([`src/pairing.py`](../raspberry-pi/src/pairing.py)) :
   opérateur connecté : aucune liste d'opérateurs n'existe avant l'appairage, et le
   code émis sur le site pour ce Pi est exigé). Une console qui a une clé répond
   **409** aux deux routes et ne montre pas la carte.
-* **Le Pi.** Son numéro de série est lu dans `/proc/device-tree/serial-number`,
+* **Le Pi.** Son numéro de série est lu dans `/run/anheart/serial-number`, où le service copie `/proc/device-tree/serial-number` à chaque démarrage (Docker cache l'original aux conteneurs),
   comparé comme le serveur le fait (sans espaces de tête ni de fin, en minuscules).
   Illisible : la carte le dit, et aucun appairage n'est possible.
 * **L'adresse.** Le `CONVEX_URL` du `.env` de root (`/etc/anheart/anheart.env`),

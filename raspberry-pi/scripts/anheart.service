@@ -95,6 +95,17 @@ ExecStartPre=/bin/sh -c 'if /usr/bin/docker container inspect anheart >/dev/null
 # never prevents the start (the console then shows the ECG link as down).
 ExecStartPre=-/usr/local/lib/anheart/bind-bitalino
 ExecStartPre=/usr/bin/python3 /usr/local/lib/anheart/prepare-drive-lock.py
+# The drive cable's chip gets a USB port reset before the console opens it.
+# Measured on a Raspberry Pi 5 (Schneider TCSMCNAM3M002P): once a process has
+# exchanged frames through it, the next process to open it gets no answer from
+# the drive until the cable is unplugged or its port is reset. Done here and
+# not in the console: a reset costs time the control loop does not have. No
+# cable: nothing to reset, and the console starts and says the link is down.
+ExecStartPre=/bin/sh -c '/usr/bin/usbreset 16de:0003 >/dev/null 2>&1; exit 0'
+# The Pi's serial number, for the pairing screen. Docker hides /sys/firmware,
+# where /proc/device-tree points, from every container: it is copied into the
+# directory the console sees as /run/anheart. Not a Pi: no file, no pairing.
+ExecStartPre=/bin/sh -c '/usr/bin/install -d -m 0700 -o anheart -g anheart /run/anheart/relay && /usr/bin/install -m 0444 /proc/device-tree/serial-number /run/anheart/relay/serial-number 2>/dev/null; exit 0'
 # What the console is given, and nothing more.
 #
 #   --user, --group-add       the account `anheart` and the group of the

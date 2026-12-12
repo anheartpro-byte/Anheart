@@ -90,6 +90,7 @@
         "bench_launched": "Ballasted bench session requested",
         "cancelled": "Session cancelled",
         "stop_requested": "Stop requested",
+        "bench_target_set": "Bench session speed set",
         "started": "Session started",
         "local_registered": "Local session registered",
         "ended": "Session ended",
@@ -541,6 +542,9 @@
     "machine_contract_too_old": "This machine's console is too old to receive a bench session launched from the site: update its software (contract 1.9 or later).",
     "invalid_ballast_mass": "The ballast mass is a number of kg greater than 0 and at most 200.",
     "notes_too_long": "The note is longer than 500 characters.",
+    "bench_target_not_running": "A speed can only be set on a bench session launched from the site that the machine is running.",
+    "invalid_bench_target": "The speed is a whole number of motor rpm from 0 to 1380.",
+    "machine_contract_too_old_for_target": "This machine's console is too old to take a speed set from the site: update its software (contract 1.19 or later).",
     "expired_before_start": "Expired: start not confirmed in time",
     "machine_deleted_before_start": "Machine deleted before the start",
     "organization_changed_before_start": "Machine moved to another organisation before the start",
@@ -874,7 +878,8 @@
     "sessionLaunched": "Session created. It is waiting for the machine to arm it.",
     "stopRequestSent": "Request sent. This page shows the state of the session.",
     "done": "Done.",
-    "pairingCodeRevoked": "Pairing code revoked."
+    "pairingCodeRevoked": "Pairing code revoked.",
+    "benchTargetSent": "Speed sent to the machine."
   },
   "programmes": {
     "title": "Programmes",
@@ -1701,6 +1706,16 @@
       "withdrawConfirmDescription": "No new launch will be possible for this rider until an active consent is signed.",
       "withdrawConfirm": "Confirm withdrawal",
       "withdrawnSuccess": "Consent withdrawn."
+    },
+    "benchSpeed": {
+      "title": "Arm speed",
+      "description": "Set from here, the speed reaches the machine within a few seconds. The console keeps its own ceiling and limits, and its operator can still change the speed.",
+      "label": "Arm speed (rpm)",
+      "motor": "about {rpm} motor rpm",
+      "submit": "Set speed",
+      "asked": "Last speed asked from the site: {arm} rpm at the arm ({motor} motor rpm).",
+      "none": "No speed asked from the site yet.",
+      "invalid": "Enter a speed from 0 to {max} rpm."
     }
   },
   "organization": {

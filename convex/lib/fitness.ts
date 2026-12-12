@@ -99,12 +99,23 @@ export async function riderFitness(
 }
 
 /** Return the stable launch refusal for a rider's current fitness and consent. */
+/**
+ * `RIDER_GATE=off` on a deployment: neither the fitness assessment nor the
+ * consent is asked before a launch or an arming, and the site hides both
+ * (decision of 12 December 2026, for the prototype). Any other value, or
+ * none: both are asked. The records and their functions stay as they are.
+ */
+export function riderGateOff(): boolean {
+  return (process.env.RIDER_GATE ?? "").trim() === "off";
+}
+
 export async function riderLaunchRefusal(
   ctx: Ctx,
   userId: Id<"users">,
   organizationId: Id<"organizations">,
   now: number,
 ): Promise<FitnessLaunchRefusal | null> {
+  if (riderGateOff()) return null;
   const assessment = await latestAssessment(ctx, userId, organizationId);
   if (
     assessment === null ||

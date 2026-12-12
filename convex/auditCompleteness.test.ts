@@ -1575,6 +1575,25 @@ const SCENARIOS: Record<string, (w: World) => Promise<Doc<"audit_log">[]>> = {
       ];
     });
   },
+  "training.setBenchTarget": async (w) => {
+    // A console of contract 1.19 or later reads a speed set from the site.
+    await w.t.run((ctx) => ctx.db.patch(w.machine, { contractVersion: "1.19" }));
+    const sessionId = await addSession(w, {
+      machineId: w.machine,
+      status: "active",
+      kind: "manual",
+      origin: "remote",
+    });
+    return observe(w, async () => {
+      await as(w.t, "manager").mutation(api.training.setBenchTarget, {
+        sessionId,
+        motorRpm: 600,
+      });
+      return [
+        site(w, "session.bench_target_set", sessionId, "session", "manager"),
+      ];
+    });
+  },
   "training.requestStop": async (w) => {
     const pending = await addSession(w, {
       machineId: w.machine,

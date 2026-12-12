@@ -62,8 +62,11 @@ PAIRED_KEYS: Final[tuple[str, str, str]] = (
 )
 """The keys of :data:`MACHINE_ENV_FILE`, in the order they are written: all three, and no other."""
 
-SERIAL_PATH: Final[Path] = Path("/proc/device-tree/serial-number")
-"""Where a Raspberry Pi's serial number is read: what the site's registry names."""
+SERIAL_PATH: Final[Path] = Path("/run/anheart/serial-number")
+"""Where a Raspberry Pi's serial number is read: what the site's registry names.
+
+The unit copies ``/proc/device-tree/serial-number`` there at each start
+(scripts/anheart.service): Docker hides the original from every container."""
 
 PAIR_ROUTE: Final[str] = "/api/machine/pair"
 

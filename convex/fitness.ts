@@ -17,6 +17,7 @@ import {
 import {
   activeConsent,
   latestAssessment,
+  riderGateOff,
   riderLaunchRefusal,
   riderOrganizationId,
 } from "./lib/fitness";
@@ -309,6 +310,8 @@ export const getRiderReadiness = query({
         v.null(),
       ),
       canValidate: v.boolean(),
+      // Present only when the deployment asks for neither (`riderGateOff`).
+      gate: v.optional(v.literal("off")),
     }),
     v.null(),
   ),
@@ -430,6 +433,7 @@ export const getRiderReadiness = query({
         serverNow,
       ),
       canValidate: manages && caller._id !== args.userId,
+      ...(riderGateOff() ? { gate: "off" as const } : {}),
     };
   },
 });

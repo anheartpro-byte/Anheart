@@ -2131,6 +2131,8 @@ class TrainingRuntime:
         if isinstance(inspected, Err):
             return Err(inspected.error)
         armed = await self._arm(now, inspected.value, Occupancy.OCCUPIED)
+        # The exchanges of a start are not a stall of the loop (excuse_tick_gap).
+        self._supervisor.excuse_tick_gap()
         if armed is not None:
             return Err(armed)
         self._program = program
@@ -2180,6 +2182,8 @@ class TrainingRuntime:
         if isinstance(inspected, Err):
             return Err(inspected.error)
         armed = await self._arm(now, inspected.value, occupancy)
+        # The exchanges of a start are not a stall of the loop (excuse_tick_gap).
+        self._supervisor.excuse_tick_gap()
         if armed is not None:
             return Err(armed)
         descent = ramp_duration(ceiling, MotorRpm(0), self._motion, self._motion_geometry)

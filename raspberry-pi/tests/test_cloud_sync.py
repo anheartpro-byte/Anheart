@@ -36,6 +36,7 @@ import pytest
 from src.clock import ManualClock
 from src.cloud_sync import (
     ARMING_REFUSAL_WORDS,
+    BENCH_TARGET_FIELD,
     DASHBOARD_OPERATOR,
     DRIVE_INTERVENTIONS_FILE,
     FINAL_CODES,
@@ -47,6 +48,7 @@ from src.cloud_sync import (
     RETRY_PERIOD,
     STATUS_PERIOD,
     STOP_NOT_COUNTED,
+    BenchTarget,
     CloudError,
     CloudSync,
     CloudTransport,
@@ -59,6 +61,7 @@ from src.cloud_sync import (
     StartedSession,
     Unreachable,
     answer_of,
+    bench_target,
     declaration_of,
     describe_refusal,
     describe_surface_refusal,
@@ -69,10 +72,12 @@ from src.cloud_sync import (
 from src.contract import ARMING_REFUSALS, CONTRACT_VERSION, SERVER_VERSION_FIELD, ErrorCode
 from src.control_surface import (
     LOCAL_SUBJECT,
+    CommandRefusal,
     ControlSurface,
     EndRefusal,
     EndSession,
     EventKind,
+    SetManualTarget,
     StartRefusal,
     StartSession,
 )
@@ -113,7 +118,15 @@ from src.roster import (
 from src.training.plan import JsonValue, ResolveError, UnknownProfile
 from src.training.runtime import EndReason, RuntimeState
 from src.training.types import Occupancy, TelemetrySnapshot
-from src.units import Bpm, Monotonic, MotorRpm, Seconds, UnixMillis
+from src.units import (
+    Bpm,
+    GearRatio,
+    Monotonic,
+    MotorRpm,
+    OutputRpm,
+    Seconds,
+    UnixMillis,
+)
 from src.wall_clock import WallClockProbe
 from src.web.app import create_app
 from tests.access_support import OPERATOR_ID, signed_http
@@ -234,10 +247,17 @@ def launch_answer(
 
 
 def status_answer(
-    *, active: bool = True, stop: bool = False, version: object = CONTRACT_VERSION
+    *,
+    active: bool = True,
+    stop: bool = False,
+    version: object = CONTRACT_VERSION,
+    target: JsonValue | None = None,
 ) -> Reply:
     """A status answer for a running session, from a dashboard announcing ``version``."""
-    return ok({"active": active, "stopRequested": stop, SERVER_VERSION_FIELD: version})
+    answer: dict[str, JsonValue] = {"active": active, "stopRequested": stop}
+    if target is not None:
+        answer[BENCH_TARGET_FIELD] = target
+    return ok({**answer, SERVER_VERSION_FIELD: cast("JsonValue", version)})
 
 
 def count(value: object) -> int:
@@ -321,6 +341,7 @@ def rig(
     sto_source: str = "sim_ready",
     preflight: bool = False,
     counts_dir: Path | None = None,
+    gear_ratio: GearRatio | None = None,
 ) -> Rig:
     """A real simulated panel's surface and store, with a stub runtime and a scripted link."""
     clock = ManualClock(Monotonic(10.0), UnixMillis(1_700_000_000_000))
@@ -353,6 +374,7 @@ def rig(
         records=records,
         roster=panel.roster if with_roster else None,
         counts_dir=counts_dir,
+        gear_ratio=gear_ratio,
     )
     return Rig(
         clock=clock,
@@ -3861,3 +3883,141 @@ async def test_the_minimum_age_is_configurable(
     older = signed(replace(SHIPPED_PARAMETERS, min_rider_age=40))
     reason = await refused_launch(tmp_path, caplog, {**LAUNCH, "subjectAge": 30}, older)
     assert "minimum 40 ans" in reason
+
+
+# =========================================================================
+# Contract 1.19: the speed of a bench session, set from the site
+# =========================================================================
+
+RATIO: Final[GearRatio] = GearRatio(49.79)
+
+
+class Targets:
+    """Every manual target the link handed the console, and whether the console takes them."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, float]] = []
+        self.taken: bool = True
+
+
+@pytest.fixture
+def targets(monkeypatch: pytest.MonkeyPatch) -> Targets:
+    """``taken``: a console running a manual session; otherwise the real surface, at rest."""
+    seen = Targets()
+    real = ControlSurface.submit_manual_target
+
+    def spy(
+        surface: ControlSurface, *, output_rpm: OutputRpm, operator: str
+    ) -> Result[SetManualTarget, CommandRefusal]:
+        seen.asked.append((operator, float(output_rpm)))
+        if not seen.taken:
+            return real(surface, output_rpm=output_rpm, operator=operator)
+        return Ok(
+            SetManualTarget(
+                output_rpm=output_rpm,
+                operator=operator,
+                at=Monotonic(0.0),
+                request_id=f"target-{len(seen.asked)}",
+            )
+        )
+
+    monkeypatch.setattr(ControlSurface, "submit_manual_target", spy)
+    return seen
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        None,
+        "600",
+        [600, 1],
+        {"motorRpm": 600},
+        {"seq": 1},
+        {"motorRpm": 600.5, "seq": 1},
+        {"motorRpm": True, "seq": 1},
+        {"motorRpm": 600, "seq": True},
+        {"motorRpm": 600, "seq": 1.0},
+        {"motorRpm": -1, "seq": 1},
+        {"motorRpm": 1381, "seq": 1},
+        {"motorRpm": 600, "seq": 0},
+    ],
+)
+def test_a_speed_that_is_not_a_whole_motor_speed_with_its_count_is_no_request(
+    asked: object,
+) -> None:
+    assert bench_target({BENCH_TARGET_FIELD: asked}) is None
+    assert bench_target({}) is None
+
+
+def test_a_speed_from_rest_to_the_nameplate_is_read_with_its_count() -> None:
+    assert bench_target({BENCH_TARGET_FIELD: {"motorRpm": 0, "seq": 1}}) == BenchTarget(
+        MotorRpm(0), 1
+    )
+    assert bench_target({BENCH_TARGET_FIELD: {"motorRpm": 1380, "seq": 7}}) == BenchTarget(
+        MotorRpm(1380), 7
+    )
+
+
+async def test_the_speed_the_site_asks_for_is_handed_to_the_loop_once_per_request(
+    tmp_path: Path, targets: Targets
+) -> None:
+    """A manual target under the dashboard's name, in arm speed; the same count is left alone."""
+    r = rig(tmp_path, gear_ratio=RATIO)
+    r.sync.session_started(manual(r.clock, remote="remote-1"))
+    r.dashboard.answer(STATUS, status_answer(target={"motorRpm": 498, "seq": 1}))
+    await r.sync.watch_stop()
+    assert [who for who, _ in targets.asked] == [DASHBOARD_OPERATOR]
+    assert targets.asked[0][1] == pytest.approx(498 / 49.79)
+
+    # The same request again: nothing is asked twice, so a target given at the console stands.
+    r.clock.advance(Seconds(3.0))
+    await r.sync.watch_stop()
+    assert len(targets.asked) == 1
+
+    r.dashboard.answer(STATUS, status_answer(target={"motorRpm": 0, "seq": 2}))
+    r.clock.advance(Seconds(3.0))
+    await r.sync.watch_stop()
+    assert targets.asked[1:] == [(DASHBOARD_OPERATOR, 0.0)]
+
+    # A session after this one starts from no count: its first request is taken.
+    r.sync.session_started(manual(r.clock, remote="remote-2"))
+    r.clock.advance(Seconds(3.0))
+    await r.sync.watch_stop()
+    assert len(targets.asked) == 3
+
+
+async def test_a_speed_the_console_cannot_take_yet_is_asked_again_at_the_next_answer(
+    tmp_path: Path, targets: Targets
+) -> None:
+    """Nothing is running on the console: refused by the surface, so the count is not kept."""
+    targets.taken = False
+    r = rig(tmp_path, gear_ratio=RATIO)
+    r.sync.session_started(manual(r.clock, remote="remote-1"))
+    r.dashboard.answer(STATUS, status_answer(target={"motorRpm": 300, "seq": 1}))
+    await r.sync.watch_stop()
+    r.clock.advance(Seconds(3.0))
+    await r.sync.watch_stop()
+    assert len(targets.asked) == 2
+
+
+async def test_a_speed_is_never_taken_without_a_ratio_from_another_major_or_with_a_stop(
+    tmp_path: Path, targets: Targets, stops: list[tuple[str, str]]
+) -> None:
+    asked: JsonValue = {"motorRpm": 300, "seq": 1}
+    # A console that was given no ratio applies no speed of the site.
+    bare = rig(tmp_path / "bare")
+    bare.sync.session_started(manual(bare.clock, remote="remote-1"))
+    bare.dashboard.answer(STATUS, status_answer(target=asked))
+    await bare.sync.watch_stop()
+    # A dashboard of another major: its stop is read, its speed is not.
+    other = rig(tmp_path / "other", gear_ratio=RATIO)
+    other.sync.session_started(manual(other.clock, remote="remote-1"))
+    other.dashboard.answer(STATUS, status_answer(target=asked, version="2.0"))
+    await other.sync.watch_stop()
+    # A stop asked for with a speed: the stop, and nothing else.
+    stopping = rig(tmp_path / "stopping", gear_ratio=RATIO)
+    stopping.sync.session_started(manual(stopping.clock, remote="remote-1"))
+    stopping.dashboard.answer(STATUS, status_answer(target=asked, stop=True))
+    await stopping.sync.watch_stop()
+    assert targets.asked == []
+    assert stops == [(DASHBOARD_OPERATOR, "arret demande depuis le tableau de bord")]

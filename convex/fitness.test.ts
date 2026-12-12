@@ -112,6 +112,24 @@ afterEach(() => {
 });
 
 describe("ANH-143 fitness assessments", () => {
+  it("asks for neither fitness nor consent on a deployment whose RIDER_GATE is off, and says so", async () => {
+    const w = await seedWorld(modules);
+    const asked = await readiness(w, "manager", w.patient);
+    expect(asked?.launchRefusal).toBe("rider_not_fit");
+    expect(asked?.gate).toBeUndefined();
+
+    vi.stubEnv("RIDER_GATE", " off ");
+    const lifted = await readiness(w, "manager", w.patient);
+    expect(lifted?.launchRefusal).toBeNull();
+    expect(lifted?.gate).toBe("off");
+
+    // Any other value asks for both, as no value does.
+    vi.stubEnv("RIDER_GATE", "on");
+    expect((await readiness(w, "manager", w.patient))?.launchRefusal).toBe(
+      "rider_not_fit",
+    );
+  });
+
   it("stores required assessment and consent fields in indexed histories", async () => {
     const w = await seedWorld(modules);
     await insertAssessment(w, { submittedAt: NOW - 1 });

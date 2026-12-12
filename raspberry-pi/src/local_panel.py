@@ -2852,6 +2852,10 @@ def build_panel(  # noqa: PLR0912, PLR0915  # one branch, one statement per wire
             else ESTOP_ATTESTATION
         ),
     )
+    if config.bench_declared_by_config:
+        # The machine's configuration makes the bench declaration (local_config,
+        # BENCH_DECLARED_BY_CONFIG): recorded under its own name, never a person's.
+        _ = runtime.confirm_estop_wiring(CONFIG_DECLARANT)
 
     # A hold the process before this one left, kept across the restart; and after an
     # unclean stop, whose last reads nobody kept, the longest coast (ANH-92). Both from the
@@ -3122,6 +3126,7 @@ def build_panel(  # noqa: PLR0912, PLR0915  # one branch, one statement per wire
             transport=link,
             runtime=runtime,
             surface=surface,
+            gear_ratio=config.geometry.ratio,
             store=store,
             tiers=config.tiers,
             programs_enabled=config.programs_enabled,
@@ -3173,6 +3178,9 @@ PAIRED_PATH: Final[Path] = LOCAL_PROFILES_PATH.parent / MACHINE_ENV_FILE
 """``data/machine.env``: what a pairing wrote (ANH-115): the key, address and machine."""
 
 OPERATORS_FILE: Final[str] = "operators.json"
+
+CONFIG_DECLARANT: Final[str] = "configuration de la machine (BENCH_DECLARED_BY_CONFIG)"
+"""Who a bench declaration made by the configuration is recorded under."""
 """The signed operator list accepted last, next to the programmes (ANH-152)."""
 
 LOCKOUT_FILE: Final[str] = "operator_lockout.json"
