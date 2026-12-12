@@ -4590,6 +4590,20 @@ function start() {
   } catch {
     state.token = "";
   }
+  // A link that carries the token (#token=...) saves it once and leaves the address
+  // without it. A fragment is never sent to the console, nor written to its journal.
+  var carried = /^#token=(.+)$/.exec((window.location && window.location.hash) || "");
+  if (carried) {
+    state.token = decodeURIComponent(carried[1]);
+    try {
+      window.localStorage.setItem("anheart-token", state.token);
+    } catch {
+      /* kept for this page only */
+    }
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }
   el("token").value = state.token;
 
   el("save-token").onclick = function () {

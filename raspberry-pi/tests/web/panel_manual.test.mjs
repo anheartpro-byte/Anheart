@@ -140,6 +140,29 @@ test("the device token is kept by this browser, not by one tab", () => {
   assert.equal(kept.get("anheart-token"), "another-token-of-it");
 });
 
+test("a link that carries the token saves it once and leaves the address without it", () => {
+  const kept = new Map();
+  const current = panel();
+  current.context.window.localStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  };
+  current.context.window.location = { hash: "#token=a%2Dtoken-of-this-phone", pathname: "/" };
+  const replaced = [];
+  current.context.window.history = { replaceState: (...args) => replaced.push(args) };
+  current.context.boot = () => undefined;
+  current.context.loadCamera = () => undefined;
+  current.context.showView = () => undefined;
+  current.context.window.setInterval = () => undefined;
+  current.context.window.requestAnimationFrame = () => undefined;
+  current.context.document.querySelector = () => new Element();
+  current.context.start();
+  assert.equal(current.context.state.token, "a-token-of-this-phone");
+  assert.equal(kept.get("anheart-token"), "a-token-of-this-phone");
+  assert.equal(current.nodes.get("token").value, "a-token-of-this-phone");
+  assert.deepEqual(replaced, [[null, "", "/"]]);
+});
+
 test("without a list the sign-in is not offered and the page says what still works", () => {
   const { context, nodes } = panel();
   context.state.access = { received: false, operators: [], signed_in: null, device: "local" };

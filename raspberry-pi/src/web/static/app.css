@@ -79,6 +79,10 @@ body {
 /* A warning, not an alarm: amber and steady, so that red and pulsing keeps meaning "stop". */
 .banner-warn { background: var(--warn); color: #1a1205; animation: none; }
 
+/* The declared bridge is a standing fact of the whole bench session, not an event: red
+   and steady, so that a pulsing banner keeps meaning that something is happening now. */
+#bridged-banner { animation: none; }
+
 @keyframes pulse {
   0%, 100% { filter: brightness(1); }
   50% { filter: brightness(1.35); }
