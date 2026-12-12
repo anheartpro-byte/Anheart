@@ -2671,6 +2671,81 @@ export const MATRIX: Entry[] = [
     ],
   },
   {
+    // Contract 1.19: the speed of a running bench session, set from the site by
+    // whoever may launch one on its machine.
+    id: "training.setBenchTarget",
+    ref: api.training.setBenchTarget,
+    kind: "mutation",
+    build: async (w) => {
+      await w.t.run((ctx) => ctx.db.patch(w.machine, { contractVersion: "1.19" }));
+      const sessionId = await addSession(w, {
+        machineId: w.machine,
+        status: "active",
+        kind: "manual",
+        origin: "remote",
+      });
+      return { sessionId, motorRpm: 600 };
+    },
+    onSuccess: async (_res, w, actor, _scope, args) => {
+      const s = await w.t.run((ctx) =>
+        ctx.db.get((args as { sessionId: Id<"sessions"> }).sessionId),
+      );
+      if (
+        s?.benchTarget?.motorRpm !== 600 ||
+        s.benchTarget.seq !== 1 ||
+        s.benchTarget.by !== userId(w, actor)
+      )
+        throw new Error("Bench target not recorded");
+    },
+    cases: [
+      { actor: "anonymous", expect: refuse(NOT_AUTH), note: "sign-in required" },
+      {
+        actor: "patient",
+        scope: "own",
+        expect: refuse(/bench_launch_staff_only/),
+        note: "a patient sets no speed",
+      },
+      {
+        actor: "stranger",
+        scope: "other",
+        expect: refuse(/bench_launch_staff_only/),
+        note: "a patient without any right",
+      },
+      { actor: "manager", scope: "own", expect: ok, note: "gestionnaire of the machine" },
+      {
+        actor: "otherManager",
+        scope: "other",
+        expect: refuse(/machine_not_managed/),
+        note: "gestionnaire of another machine of the organisation",
+      },
+      { actor: "admin", expect: ok, note: "Anheart admin" },
+      {
+        actor: "orgAdmin",
+        scope: "own",
+        expect: ok,
+        note: "admin of the machine's organisation",
+      },
+      {
+        actor: "orgBAdmin",
+        scope: "foreign",
+        expect: refuse(/session_not_found/),
+        note: "a session of another organisation is a session that does not exist",
+      },
+      {
+        actor: "orgBManager",
+        scope: "foreign",
+        expect: refuse(/session_not_found/),
+        note: "a session of another organisation is a session that does not exist",
+      },
+      {
+        actor: "orgBPatient",
+        scope: "foreign",
+        expect: refuse(/session_not_found/),
+        note: "a session of another organisation is a session that does not exist",
+      },
+    ],
+  },
+  {
     id: "training.requestStop",
     ref: api.training.requestStop,
     kind: "mutation",

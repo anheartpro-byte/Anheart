@@ -3126,6 +3126,7 @@ def build_panel(  # noqa: PLR0912, PLR0915  # one branch, one statement per wire
             transport=link,
             runtime=runtime,
             surface=surface,
+            gear_ratio=config.geometry.ratio,
             store=store,
             tiers=config.tiers,
             programs_enabled=config.programs_enabled,

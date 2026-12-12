@@ -766,6 +766,18 @@ export default defineSchema({
     // every other session, whose dates are stored and served as written.
     machineStartedAt: v.optional(v.number()),
     stopRequestedAt: v.optional(v.number()),
+    // The speed a bench session launched from the site is asked to hold
+    // (contract 1.19, `training.setBenchTarget`): motor rpm, a count that
+    // grows with each request so the console applies each one once, when, and
+    // by whom. Absent until the site asks for one.
+    benchTarget: v.optional(
+      v.object({
+        motorRpm: v.number(),
+        seq: v.number(),
+        at: v.number(),
+        by: v.id("users"),
+      }),
+    ),
     endReason: v.optional(v.string()),
     // The stable code of a launch from the dashboard that failed before its
     // machine armed it (ANH-144): expired, launch right withdrawn, rider's

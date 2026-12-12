@@ -1500,6 +1500,70 @@ export const requestStop = mutation({
   },
 });
 
+/** The motor's nameplate: the highest speed the site may ask of a bench session. */
+export const MAX_BENCH_TARGET_MOTOR_RPM = 1380;
+
+/** Since which contract a console reads `benchTarget` in the status answer. */
+export const BENCH_TARGET_SINCE = "1.19";
+
+/**
+ * Set the speed of a bench session launched from the site, while its machine
+ * runs it (contract 1.19). Who may launch a bench session on the machine may
+ * set its speed. The console reads the request with the stop request, every
+ * few seconds, and hands it to its own loop as a manual target: its ceiling,
+ * its motion limits and every safety rule apply to it as to a target typed at
+ * the console, and the console's own target remains possible. A request is
+ * applied once: `seq` grows with each.
+ *
+ * Nobody is on board a bench session, and the stop stays where it was
+ * (`requestStop`, the console's STOP and E-STOP).
+ */
+export const setBenchTarget = mutation({
+  args: { sessionId: v.id("sessions"), motorRpm: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await limitUser(ctx);
+    const me = await getCurrentUserOrThrow(ctx);
+    // A session of another organisation is a session that does not exist.
+    const session = await ctx.db.get(args.sessionId);
+    if (!session || !inScope(me, session.organizationId))
+      throw refusal("session_not_found");
+    const unauthorized = await benchLauncherRefusal(ctx, me, session.machineId);
+    if (unauthorized !== null) throw refusal(unauthorized);
+    if (!isBenchLaunch(session) || session.status !== "active")
+      throw refusal("bench_target_not_running");
+    if (
+      !(
+        Number.isInteger(args.motorRpm) &&
+        args.motorRpm >= 0 &&
+        args.motorRpm <= MAX_BENCH_TARGET_MOTOR_RPM
+      )
+    ) {
+      throw refusal("invalid_bench_target");
+    }
+    const machine = await ctx.db.get(session.machineId);
+    if (!contractAtLeast(machine?.contractVersion, BENCH_TARGET_SINCE))
+      throw refusal("machine_contract_too_old_for_target");
+    const now = Date.now();
+    await ctx.db.patch(args.sessionId, {
+      benchTarget: {
+        motorRpm: args.motorRpm,
+        seq: (session.benchTarget?.seq ?? 0) + 1,
+        at: now,
+        by: me._id,
+      },
+    });
+    await audit(ctx, {
+      actor: userActor(me),
+      source: "site",
+      organizationId: session.organizationId,
+      action: "session.bench_target_set",
+      targetId: args.sessionId,
+    });
+    return null;
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Live view
 // ---------------------------------------------------------------------------
@@ -1790,6 +1854,11 @@ export const getTrainingSession = query({
       // A bench session launched from the dashboard (ANH-250): the declared mass.
       ballast: v.optional(v.object({ massKg: v.union(v.number(), v.null()) })),
       canStop: v.boolean(),
+      // Present while the viewer may set its speed (`setBenchTarget`, contract
+      // 1.19): the last speed asked from the site, in motor rpm; null: none yet.
+      benchSpeed: v.optional(
+        v.object({ motorRpm: v.union(v.number(), v.null()) }),
+      ),
     }),
     v.null(),
   ),
@@ -1828,6 +1897,12 @@ export const getTrainingSession = query({
       interruptedAt: s.interruptedAt,
       ballast: s.ballast,
       canStop: s.status === "pending" || startedNotEnded(s.status),
+      ...(isBenchLaunch(s) &&
+      s.status === "active" &&
+      contractAtLeast(machine?.contractVersion, BENCH_TARGET_SINCE) &&
+      (await benchLauncherRefusal(ctx, me, s.machineId)) === null
+        ? { benchSpeed: { motorRpm: s.benchTarget?.motorRpm ?? null } }
+        : {}),
     };
   },
 });
@@ -2429,6 +2504,10 @@ export const getTrainingStatus = internalQuery({
       status: v.string(),
       active: v.boolean(),
       stopRequested: v.boolean(),
+      // Contract 1.19: the speed the site asks of a bench session it launched.
+      benchTarget: v.optional(
+        v.object({ motorRpm: v.number(), seq: v.number() }),
+      ),
     }),
     v.null(),
   ),
@@ -2439,6 +2518,14 @@ export const getTrainingStatus = internalQuery({
       status: s.status,
       active: startedNotEnded(s.status),
       stopRequested: s.stopRequestedAt !== undefined,
+      ...(s.benchTarget !== undefined && isBenchLaunch(s)
+        ? {
+            benchTarget: {
+              motorRpm: s.benchTarget.motorRpm,
+              seq: s.benchTarget.seq,
+            },
+          }
+        : {}),
     };
   },
 });

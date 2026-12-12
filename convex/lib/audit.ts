@@ -84,6 +84,7 @@ export const AUDIT_ACTIONS = [
   "session.bench_launched", // Admin or manager requests a ballasted bench session (ANH-250); target: session.
   "session.cancelled", // Authorised user cancels a pending launch; target: session.
   "session.stop_requested", // Authorised user requests a stop; target: session.
+  "session.bench_target_set", // Admin or manager sets the speed of a running bench session (contract 1.19); target: session.
   "session.started", // Machine confirms start; target: session.
   "session.local_registered", // Machine registers a local session; target: session.
   "session.ended", // Machine records the end, without reason or measures; target: session.
@@ -161,6 +162,7 @@ export const AUDIT_ACTION_TARGET: Record<AuditAction, AuditTargetType> = {
   "session.bench_launched": "session",
   "session.cancelled": "session",
   "session.stop_requested": "session",
+  "session.bench_target_set": "session",
   "session.started": "session",
   "session.local_registered": "session",
   "session.ended": "session",
@@ -362,6 +364,7 @@ export const SENSITIVE_MUTATIONS: Readonly<
   "training.launchAutoSession": ["session.launched"],
   "training.launchBenchSession": ["session.bench_launched"],
   "training.requestStop": ["session.cancelled", "session.stop_requested"],
+  "training.setBenchTarget": ["session.bench_target_set"],
   "training.markTrainingStarted": ["session.started"],
   "training.registerLocalSession": ["session.local_registered"],
   "training.endTrainingSession": ["session.ended"],

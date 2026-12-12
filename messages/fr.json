@@ -90,6 +90,7 @@
         "bench_launched": "Séance de banc lestée demandée",
         "cancelled": "Séance annulée",
         "stop_requested": "Arrêt demandé",
+        "bench_target_set": "Vitesse de la séance de banc réglée",
         "started": "Séance démarrée",
         "local_registered": "Séance locale enregistrée",
         "ended": "Séance terminée",
@@ -541,6 +542,9 @@
     "machine_contract_too_old": "La console de cette machine est trop ancienne pour recevoir une séance de banc lancée depuis le site : mettez à jour son logiciel (contrat 1.9 ou plus).",
     "invalid_ballast_mass": "La masse du lest est un nombre de kg supérieur à 0 et d'au plus 200.",
     "notes_too_long": "La note dépasse 500 caractères.",
+    "bench_target_not_running": "Une vitesse ne se règle que sur une séance de banc lancée depuis le site et que la machine est en train de faire tourner.",
+    "invalid_bench_target": "La vitesse est un nombre entier de tr/min moteur, de 0 à 1380.",
+    "machine_contract_too_old_for_target": "La console de cette machine est trop ancienne pour recevoir une vitesse réglée depuis le site : mettez son logiciel à jour (contrat 1.19 ou plus).",
     "expired_before_start": "Expirée : départ non confirmé à temps",
     "machine_deleted_before_start": "Machine supprimée avant le départ",
     "organization_changed_before_start": "Machine passée dans une autre organisation avant le départ",
@@ -874,7 +878,8 @@
     "sessionLaunched": "Séance créée. Elle attend que la machine l'arme.",
     "stopRequestSent": "Demande envoyée. L'état de la séance s'affiche sur cette page.",
     "done": "Action effectuée.",
-    "pairingCodeRevoked": "Code d'appairage révoqué."
+    "pairingCodeRevoked": "Code d'appairage révoqué.",
+    "benchTargetSent": "Vitesse envoyée à la machine."
   },
   "programmes": {
     "title": "Programmes",
@@ -1701,6 +1706,16 @@
       "withdrawConfirmDescription": "Aucun nouveau lancement ne sera possible pour ce passager tant qu'un consentement actif n'est pas signé.",
       "withdrawConfirm": "Confirmer le retrait",
       "withdrawnSuccess": "Consentement retiré."
+    },
+    "benchSpeed": {
+      "title": "Vitesse du bras",
+      "description": "Réglée ici, la vitesse arrive à la machine en quelques secondes. La console garde son plafond et ses limites, et son opérateur peut toujours changer la vitesse.",
+      "label": "Vitesse du bras (tr/min)",
+      "motor": "environ {rpm} tr/min moteur",
+      "submit": "Régler la vitesse",
+      "asked": "Dernière vitesse demandée depuis le site : {arm} tr/min au bras ({motor} tr/min moteur).",
+      "none": "Aucune vitesse demandée depuis le site pour l'instant.",
+      "invalid": "Saisissez une vitesse de 0 à {max} tr/min."
     }
   },
   "organization": {

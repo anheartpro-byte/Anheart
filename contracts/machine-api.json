@@ -1,6 +1,6 @@
 {
   "description": "Contrat HTTP entre une machine (console du Raspberry Pi) et Convex. Source unique : convex/lib/contract.ts lit ce fichier, raspberry-pi/src/contract.py y est épinglé par ses tests. Voir docs/convex.md, section Versions et compatibilité.",
-  "contract_version": "1.18",
+  "contract_version": "1.19",
   "header": "X-Anheart-Contract",
   "server_version_field": "server_contract_version",
   "heartbeat_response_fields": ["success", "serverTime", "server_contract_version"],
@@ -77,6 +77,14 @@
     "max_body_bytes": 1024,
     "global_limit": { "rate": 20, "period_ms": 60000, "capacity": 20 },
     "response_fields": ["machineId", "apiKey", "keyPrefix", "convexUrl", "server_contract_version"]
+  },
+  "bench_target": {
+    "since": "1.19",
+    "route": "GET /api/machine/training/status",
+    "description": "Depuis 1.19, la vitesse d'une séance de banc lancée du site se règle aussi depuis le site. La réponse de statut porte alors `benchTarget: {motorRpm, seq}` : la vitesse demandée, en tr/min moteur (entier de 0 à `max_motor_rpm`), et un compte qui croît à chaque demande. La console n'applique une demande qu'une fois, quand `seq` a changé, comme une cible manuelle donnée à sa page : son plafond, ses limites de mouvement et ses règles de sécurité s'y appliquent, et sa propre cible reste possible. Elle ne lit ce champ que d'un serveur de sa majeure, pendant une séance manuelle de banc ; l'arrêt reste lu sous tout contrat. Absent tant que le site n'a rien demandé, et pour toute séance qui n'est pas un lancement de banc du site.",
+    "field": "benchTarget",
+    "fields": ["motorRpm", "seq"],
+    "max_motor_rpm": 1380
   },
   "machine_commissioning": {
     "since": "1.18",

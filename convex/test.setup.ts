@@ -735,6 +735,7 @@ export async function addSession(
     userId?: Id<"users">;
     status: "pending" | "active" | "interrupted" | "completed" | "failed";
     kind?: "auto" | "manual";
+    origin?: "remote" | "local";
     startedById?: Id<"users">;
     stopRequestedAt?: number;
   },
@@ -751,6 +752,7 @@ export async function addSession(
       channels: ["ECG"],
       sampleRate: 1000,
       kind: fields.kind,
+      origin: fields.origin,
       stopRequestedAt: fields.stopRequestedAt,
     });
   });
